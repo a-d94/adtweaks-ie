@@ -10,6 +10,7 @@ LANGUAGE ~English~ ~english~ ~%MOD_FOLDER%/tra/english/setup.tra~
 
 BEGIN ~Alter spells to not remove invisibility if non-detection used~
 DESIGNATED 1
+REQUIRE_PREDICATE GAME_IS ~soa tob bgt bg2ee eet~ ~This component requires a Baldur's Gate II game.~
 
 // remove dispel illusion school from these spells
 // note there are other true sight spells but these are the main used ones
@@ -66,6 +67,7 @@ BUT_ONLY
 
 BEGIN ~Add strength to slings~
 DESIGNATED 2
+REQUIRE_PREDICATE GAME_IS ~soa tob bgt bg2ee eet iwd how totlm~ ~This component requires Baldur's Gate II or classic Icewind Dale.~
 
 // Add flag_strength to all these items
 // TODO: change description
@@ -87,6 +89,7 @@ BUT_ONLY IF_EXISTS
 
 BEGIN ~Add strength to darts~
 DESIGNATED 3
+REQUIRE_PREDICATE GAME_IS ~soa tob bgt bg2ee eet iwd how totlm~ ~This component requires Baldur's Gate II or classic Icewind Dale.~
 
 // Add flag_strength to all these items
 COPY_EXISTING 
@@ -109,6 +112,7 @@ BUT_ONLY IF_EXISTS
 
 BEGIN ~Add strength to throwing daggers~
 DESIGNATED 4
+REQUIRE_PREDICATE GAME_IS ~soa tob bgt bg2ee eet iwd how totlm~ ~This component requires Baldur's Gate II or classic Icewind Dale.~
 
 // Add flag_strength to all these items
 COPY_EXISTING 
@@ -123,6 +127,7 @@ BUT_ONLY IF_EXISTS
 
 BEGIN ~Remove double damage from magic throwing daggers~
 DESIGNATED 5
+REQUIRE_PREDICATE GAME_IS ~soa tob bgt bg2ee eet~ ~This component requires a Baldur's Gate II game.~
 
 COPY_EXISTING
     ~dagg11.itm~   ~override~ // boomerang dagger +2
@@ -135,6 +140,7 @@ BUT_ONLY IF_EXISTS
 
 BEGIN ~Replace spell trap overlay with nicer animation~
 DESIGNATED 6
+REQUIRE_PREDICATE GAME_IS ~soa tob bgt bg2ee eet~ ~This component requires a Baldur's Gate II game.~
 
 ACTION_IF !FILE_EXISTS ~override/spmagglo.bam~ BEGIN
   COPY ~%MOD_FOLDER%/animations/spmagglo.bam~ ~override~
@@ -143,6 +149,7 @@ END
 
 BEGIN ~Give staff of magi dispel magic a saving throw~
 DESIGNATED 7
+REQUIRE_PREDICATE GAME_IS ~soa tob bgt bg2ee eet~ ~This component requires a Baldur's Gate II game.~
 COPY_EXISTING ~staf11.itm~ ~override~
   LPF REPLACE_STRREF_TRA INT_VAR offset = EVAL ~DESC~ old_substring_traref = 2 new_substring_traref = 3 END
   LPF ALTER_ITM_EXT_HEADER_FEATURE INT_VAR verbose = 1 match_type = 1 match_feature_idx = 0 save_type = 1 END
@@ -150,8 +157,51 @@ BUT_ONLY
 
 BEGIN ~Fix fixpack's physical mirror~
 DESIGNATED 8
+REQUIRE_PREDICATE GAME_IS ~soa tob bgt bg2ee eet~ ~This component requires a Baldur's Gate II game.~
 COPY_EXISTING ~sppr613.spl~ ~override~
   LPF PATCH_SPELL_EFFECT INT_VAR silent = 1 match_opcode = 197 duration = 54 timing_mode = 0 END
+BUT_ONLY
+
+BEGIN ~Fix summoned sword spider THAC0~
+DESIGNATED 9
+REQUIRE_PREDICATE GAME_IS ~soa tob bgt bg2ee eet~ ~This component requires a Baldur's Gate II game.~
+COPY_EXISTING ~spidswsu.cre~ ~override~
+  WRITE_BYTE 0x52 12 // CRE V1.0 base THAC0
+BUT_ONLY IF_EXISTS
+
+BEGIN ~Icewind Dale fixes: Shield blocks Magic Missile~
+DESIGNATED 10
+REQUIRE_PREDICATE GAME_IS ~iwd how totlm~ ~This component requires classic Icewind Dale.~
+
+// Patch the current Shield, including any changes from IWD Fixpack.
+COPY_EXISTING ~spwi114.spl~ ~override~
+  READ_LONG 0x64 shield_headers
+  READ_SHORT 0x68 shield_header_count
+  FOR (shield_header = 0; shield_header < shield_header_count; ++shield_header) BEGIN
+    SET shield_ability = shield_headers + shield_header * 0x28
+    // SPWI112 uses one-based projectile numbers 68–72 in its spell headers.
+    // Opcode 83 uses zero-based IDs. Clone the original IWD Missile immunity
+    // (217) so the added protections use the same timing and dispel flags.
+    FOR (missile = 67; missile <= 71; ++missile) BEGIN
+      READ_LONG 0x6a effects_offset
+      READ_SHORT (shield_ability + 0x1e) effect_count
+      READ_SHORT (shield_ability + 0x20) first_effect
+      SET already_protected = 0
+      FOR (effect_index = 0; effect_index < effect_count && !already_protected; ++effect_index) BEGIN
+        SET effect_offset = effects_offset + (first_effect + effect_index) * 0x30
+        READ_SHORT effect_offset opcode
+        READ_LONG (effect_offset + 0x8) projectile
+        SET already_protected = (opcode = 83 && projectile = missile)
+      END
+      PATCH_IF !already_protected BEGIN
+        LPF CLONE_EFFECT
+          INT_VAR check_globals = 0 header = shield_header multi_match = 1
+                  match_opcode = 83 match_parameter2 = 217 parameter2 = missile
+          STR_VAR insert = ~below~
+        END
+      END
+    END
+  END
 BUT_ONLY
 
 /*
